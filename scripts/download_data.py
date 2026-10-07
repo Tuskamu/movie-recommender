@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
 import shutil
 import sys
 import urllib.error
@@ -43,10 +44,11 @@ def fetch_expected_md5(name: str) -> str | None:
     """Return the published MD5 checksum, or None if GroupLens doesn't provide one."""
     try:
         with urllib.request.urlopen(f"{BASE_URL}/{name}.zip.md5", timeout=30) as resp:
-            # Format is either "<hash>" or "MD5 (file) = <hash>"
-            return resp.read().decode().strip().split()[-1].lower()
+            # Formats vary ("<hash>  file", "MD5 (file) = <hash>"): pick the 32-hex-char token
+            text = resp.read().decode()
     except urllib.error.URLError:
         return None
+    return next((tok.lower() for tok in text.split() if re.fullmatch(r"[0-9a-fA-F]{32}", tok)), None)
 
 
 def download(url: str, dest: Path) -> str:
