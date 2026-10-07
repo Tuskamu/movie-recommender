@@ -1,0 +1,54 @@
+# ---------- Data & model artifacts (never commit) ----------
+# MovieLens license forbids redistribution; datasets are fetched by scripts/download_data.py
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# Trained weights, ID mappings, metadata
+artifacts/**
+!artifacts/.gitkeep
+*.pt
+*.pth
+*.ckpt
+*.npy
+*.npz
+*.parquet
+
+# ---------- Secrets ----------
+.env
+.env.*
+!.env.example
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ---------- Notebooks ----------
+.ipynb_checkpoints/
+
+# ---------- Redis ----------
+dump.rdb
+appendonly.aof
+
+# ---------- Editors / OS ----------
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
