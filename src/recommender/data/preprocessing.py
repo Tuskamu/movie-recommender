@@ -136,12 +136,13 @@ def preprocess(dataset: str, val_frac: float = 0.1, test_frac: float = 0.1) -> P
 
 
 if __name__ == "__main__":
+    import sys
     from datetime import datetime, timezone
 
     def fmt(ts: int) -> str:
         return datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
 
-    p = preprocess("ml-latest-small")
+    p = preprocess(sys.argv[1] if len(sys.argv) > 1 else "ml-latest-small")
     print(f"n_users={len(p.user_ids)}  n_movies={len(p.movie_ids)}")
     print(f"cutoffs: val >= {fmt(p.val_limit)}, test >= {fmt(p.test_limit)}")
     splits = [("train", p.train, 0), ("val", p.val, p.n_cold_val), ("test", p.test, p.n_cold_test)]
