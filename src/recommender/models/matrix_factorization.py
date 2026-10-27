@@ -27,6 +27,12 @@ class MatrixFactorization(nn.Module):
         assert out.shape == users.shape
         return out
 
+    def l2_penalty(self, users: Tensor, movies: Tensor) -> Tensor:
+        b_u = self.user_bias(users).squeeze(-1)
+        b_m = self.movie_bias(movies).squeeze(-1)
+        u = self.user_factors(users)
+        m = self.movie_factors(movies)
+        return ((u ** 2).sum(dim=1) + (m ** 2).sum(dim=1) + (b_u ** 2) + (b_m ** 2)).mean()
 
 if __name__ == "__main__":
     n_users, n_movies, global_mean, dim = 522, 7867, 3.50, 64
