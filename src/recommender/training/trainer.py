@@ -1,4 +1,4 @@
-from __future__ import annotation
+from __future__ import annotations
 
 import time
 from dataclasses import dataclass
@@ -10,8 +10,8 @@ from pathlib import Path
 
 import torch
 import torch.nn.functional as F
-from torch import Tensor, nn
-from torch.utils.data import DataLoader, TensorDataset
+from torch import Tensor
+from torch.utils.data import DataLoader
 
 
 @dataclass
@@ -36,20 +36,36 @@ class Trainer:
         self.train_loader = train_loader
         self.val_loader = val_loader
         self.config = config
-        self. device = device
+        self.device = device
         self.checkpoint_path = checkpoint_path
-        self.optimizer = torch.optim.Adam(self.model.parameters, lr=config.lr)
+        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=config.lr)
 
     def _to_device(self, batch: list[Tensor]) -> list[Tensor]:
         return [t.to(self.device, non_blocking=True) for t in batch]
         
     def train_epoch(self) -> float:
+        self.model.train()
+        total_loss, loss, n_batches = 0.0, 0.0, 0
+        for batch in self.train_loader:
+            users, movies, ratings = self._to_device(batch)
+
+            pred = self.model(users, movies)
+            mse = F.mse_loss(pred, ratings)
+            loss = mse + self.config.reg * self.model.l2_penalty(users, movies)
+
+            self.optimizer.zero_grad()
+            loss.backward()
+            self.optimizer.step()
+
+            total_loss += loss.item()
+            n_batches += 1
+        return total_loss / n_batches
 
     def evaluate(self, loader: DataLoader) -> float:
         self.model.eval()
-        sse, n = 0
+        sse, n = 0, 0
         with torch.inference_mode():
-            for batch in DataLoader:
+            for batch in loader:
                 users, movies, ratings = self._to_device(batch)
                 pred = self.model(users, movies)
                 sse += ((ratings - pred) ** 2).sum().item()
@@ -58,3 +74,79 @@ class Trainer:
         return (sse / n) ** 0.5
             
     def fit(self) -> list[dict]:
+        best_rmse = self.evaluate(self.val_loader)
+        print(f"epoch 0 baseline       val_rmse = {best_rmse:.4f}")
+        torch.save(self.model.state_dict(), self.checkpoint_path)
+        history = []
+        bad_epochs = 0
+        for epoch in range(1, self.config.epochs + 1):
+            start = time.perf_counter()
+            epoch_loss = self.train_epoch()
+            elapsed_time = time.perf_counter() - start
+            epoch_rmse = self.evaluate(self.val_loader)
+            history.append({"epoch": epoch, "epoch_loss": epoch_loss, 
+                            "epoch_rmse": epoch_rmse, "elapsed_time": elapsed_time})
+
+            if epoch_rmse < best_rmse:
+                bad_epochs = 0
+                best_rmse = epoch_rmse
+                torch.save(self.model.state_dict(), self.checkpoint_path)
+                mark = " * saved"
+            else:
+                bad_epochs += 1
+                mark = ""
+
+            print(f"epoch {epoch:2d} epoch_loss {epoch_loss:.4f} epoch_rmse {epoch_rmse:.4f} {mark}")
+            if bad_epochs >= self.config.patience:
+                print(f"early stopping: no improvement for {bad_epochs} epochs ")
+                break
+
+        return history
+
+if __name__ == "__main__":
+    import json
+    import sys
+
+    import numpy as np
+    from torch.utils.data import BatchSampler, RandomSampler, SequentialSampler
+
+    from recommender.data.preprocessing import PROCESSED_DIR, PROJECT_ROOT
+
+    dataset_name = sys.argv[1] if len(sys.argv) > 1 else "ml-latest-small"
+    data_dir = PROCESSED_DIR / dataset_name
+    config = TrainConfig()
+
+    torch.manual_seed(config.seed)  # seeds both model init and RandomSampler's shuffle
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    pin = device.type == "cuda"
+
+    meta = json.loads((data_dir / "metadata.json").read_text())
+    train_ratings = np.load(data_dir / "train_ratings.npy", mmap_mode="r")
+    global_mean = float(train_ratings.mean(dtype=np.float64))
+
+    train_ds = RatingsDataset(data_dir, "train")
+    val_ds = RatingsDataset(data_dir, "val")
+    train_loader = DataLoader(
+        train_ds,
+        sampler=BatchSampler(RandomSampler(train_ds), config.batch_size, drop_last=False),
+        batch_size=None,
+        pin_memory=pin,
+    )
+    val_loader = DataLoader(
+        val_ds,
+        sampler=BatchSampler(SequentialSampler(val_ds), 8192, drop_last=False),
+        batch_size=None,
+        pin_memory=pin,
+    )
+
+    model = MatrixFactorization(meta["n_users"], meta["n_movies"], global_mean)
+    checkpoint_path = PROJECT_ROOT / "artifacts" / f"mf_{dataset_name}.pt"
+    checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+
+    print(
+        f"dataset={dataset_name}  device={device}  "
+        f"train={len(train_ds):,}  val={len(val_ds):,}  mu={global_mean:.3f}"
+    )
+    trainer = Trainer(model, train_loader, val_loader, config, device, checkpoint_path)
+    history = trainer.fit()
+    print(f"best checkpoint -> {checkpoint_path.relative_to(PROJECT_ROOT)}")
