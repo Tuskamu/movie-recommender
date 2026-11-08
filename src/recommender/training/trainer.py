@@ -96,8 +96,7 @@ class Trainer:
             else:
                 bad_epochs += 1
                 mark = ""
-
-            print(f"epoch {epoch:2d} epoch_loss {epoch_loss:.4f} epoch_rmse {epoch_rmse:.4f} train_rmse {train_rmse:.4f} {mark}")
+            print(f"epoch {epoch:2d} elapsed_time {elapsed_time:.1f} epoch_loss {epoch_loss:.4f} epoch_rmse {epoch_rmse:.4f} train_rmse {train_rmse:.4f} {mark}")
             if bad_epochs >= self.config.patience:
                 print(f"early stopping: no improvement for {bad_epochs} epochs ")
                 break
@@ -117,11 +116,12 @@ if __name__ == "__main__":
     parser.add_argument("dataset", nargs="?", default="ml-latest-small")
     parser.add_argument("--reg", type=float, default=TrainConfig.reg)
     parser.add_argument("--epochs", type=int, default=TrainConfig.epochs)
+    parser.add_argument("--batch_size", type=int, default=TrainConfig.batch_size)
     args = parser.parse_args()
 
     dataset_name = args.dataset
     data_dir = PROCESSED_DIR / dataset_name
-    config = TrainConfig(reg=args.reg, epochs=args.epochs)
+    config = TrainConfig(reg=args.reg, epochs=args.epochs, batch_size=args.batch_size)
 
     torch.manual_seed(config.seed)  # seeds both model init and RandomSampler's shuffle
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
