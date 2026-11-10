@@ -18,6 +18,7 @@ from torch.utils.data import DataLoader
 class TrainConfig:
     lr: float = 1e-3 # learning rate
     reg: float = 1e-4 # regularization parameter
+    sparse: bool = False
     epochs: int = 20
     patience: int = 2 # number of bad epochs we tolerate
     batch_size: int = 1024
@@ -38,7 +39,7 @@ class Trainer:
         self.config = config
         self.device = device
         self.checkpoint_path = checkpoint_path
-        self.optimizer = torch.optim.Adam(self.model.parameters(), lr=config.lr)
+        self.optimizer = torch.optim.SparseAdam(self.model.parameters(), lr=config.lr) if self.config.sparse else torch.optim.Adam(self.model.parameters(), lr=config.lr)
 
     def _to_device(self, batch: list[Tensor]) -> list[Tensor]:
         return [t.to(self.device, non_blocking=True) for t in batch]
@@ -86,7 +87,7 @@ class Trainer:
             elapsed_time = time.perf_counter() - start
             epoch_rmse = self.evaluate(self.val_loader)
             history.append({"epoch": epoch, "epoch_loss": epoch_loss, 
-                            "epoch_rmse": epoch_rmse, "train_mse": train_rmse, "elapsed_time": elapsed_time})
+                            "epoch_rmse": epoch_rmse, "train_rmse": train_rmse, "elapsed_time": elapsed_time})
 
             if epoch_rmse < best_rmse:
                 bad_epochs = 0
@@ -117,11 +118,12 @@ if __name__ == "__main__":
     parser.add_argument("--reg", type=float, default=TrainConfig.reg)
     parser.add_argument("--epochs", type=int, default=TrainConfig.epochs)
     parser.add_argument("--batch_size", type=int, default=TrainConfig.batch_size)
+    parser.add_argument("--sparse", action="store_true")
     args = parser.parse_args()
 
     dataset_name = args.dataset
     data_dir = PROCESSED_DIR / dataset_name
-    config = TrainConfig(reg=args.reg, epochs=args.epochs, batch_size=args.batch_size)
+    config = TrainConfig(reg=args.reg, epochs=args.epochs, batch_size=args.batch_size, sparse=args.sparse)
 
     torch.manual_seed(config.seed)  # seeds both model init and RandomSampler's shuffle
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -146,8 +148,8 @@ if __name__ == "__main__":
         pin_memory=pin,
     )
 
-    model = MatrixFactorization(meta["n_users"], meta["n_movies"], global_mean)
-    checkpoint_path = PROJECT_ROOT / "artifacts" / f"mf_{dataset_name}_reg{config.reg:g}.pt"
+    model = MatrixFactorization(meta["n_users"], meta["n_movies"], global_mean, sparse=config.sparse)
+    checkpoint_path = PROJECT_ROOT / "artifacts" / f"mf_{dataset_name}_reg{config.reg:g}_batch_size{config.batch_size}_sparse{config.sparse}.pt"
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(

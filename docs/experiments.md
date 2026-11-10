@@ -21,3 +21,9 @@ Val has 710 rows → ±0.03 noise; 0.1 and 0.3 indistinguishable.
 
 Fit: ~7.3 ms fixed cost per step + ~7 s data loading per epoch.
 Hypothesis: dense Adam updates all 14.4M params each step. Next: sparse embeddings + SparseAdam.
+
+	      batch 1024         |      batch 8192
+dense	191,0 s, val 0,8518  |	 30,3 s, val 0,8589
+sparse	108,8 s, val 0,8617	 |   19,8 s, val 0,8670
+
+Fit: ~4.1 ms fixed cost per step + ~7 s data loading per epoch. SparseAdam optimizer contributed to around %56 time efficiency. 

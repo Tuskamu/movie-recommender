@@ -3,12 +3,12 @@ from torch import Tensor, nn
 
 
 class MatrixFactorization(nn.Module):
-    def __init__(self, n_users: int, n_movies: int, global_mean: float, dim: int = 64) -> None:
+    def __init__(self, n_users: int, n_movies: int, global_mean: float, dim: int = 64, sparse: bool = False) -> None:
         super().__init__()
-        self.user_factors = nn.Embedding(n_users, dim)
-        self.movie_factors = nn.Embedding(n_movies, dim)
-        self.user_bias = nn.Embedding(n_users, 1)
-        self.movie_bias = nn.Embedding(n_movies, 1)
+        self.user_factors = nn.Embedding(n_users, dim, sparse=sparse)
+        self.movie_factors = nn.Embedding(n_movies, dim, sparse=sparse)
+        self.user_bias = nn.Embedding(n_users, 1, sparse=sparse)
+        self.movie_bias = nn.Embedding(n_movies, 1, sparse=sparse)
         self.register_buffer("global_mean", torch.tensor(global_mean))
 
         nn.init.normal_(self.user_factors.weight, std=0.01)
