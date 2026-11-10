@@ -46,7 +46,7 @@ class Trainer:
         
     def train_epoch(self) -> tuple[float, float]:
         self.model.train()
-        total_loss, total_rmse, loss, n_batches = 0.0, 0.0, 0.0, 0
+        total_loss, total_mse, loss, n_batches = 0.0, 0.0, 0.0, 0
         for batch in self.train_loader:
             users, movies, ratings = self._to_device(batch)
 
@@ -59,9 +59,9 @@ class Trainer:
             self.optimizer.step()
 
             total_loss += loss.item()
-            total_rmse += mse.item()
+            total_mse += mse.item()
             n_batches += 1
-        return total_loss / n_batches, (total_rmse / n_batches) ** 0.5
+        return total_loss / n_batches, (total_mse / n_batches) ** 0.5
 
     def evaluate(self, loader: DataLoader) -> float:
         self.model.eval()
@@ -119,11 +119,12 @@ if __name__ == "__main__":
     parser.add_argument("--epochs", type=int, default=TrainConfig.epochs)
     parser.add_argument("--batch_size", type=int, default=TrainConfig.batch_size)
     parser.add_argument("--sparse", action="store_true")
+    parser.add_argument("--lr", type=float, default=TrainConfig.lr)
     args = parser.parse_args()
 
     dataset_name = args.dataset
     data_dir = PROCESSED_DIR / dataset_name
-    config = TrainConfig(reg=args.reg, epochs=args.epochs, batch_size=args.batch_size, sparse=args.sparse)
+    config = TrainConfig(reg=args.reg, epochs=args.epochs, batch_size=args.batch_size, sparse=args.sparse, lr=args.lr)
 
     torch.manual_seed(config.seed)  # seeds both model init and RandomSampler's shuffle
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -149,7 +150,7 @@ if __name__ == "__main__":
     )
 
     model = MatrixFactorization(meta["n_users"], meta["n_movies"], global_mean, sparse=config.sparse)
-    checkpoint_path = PROJECT_ROOT / "artifacts" / f"mf_{dataset_name}_reg{config.reg:g}_batch_size{config.batch_size}_sparse{config.sparse}.pt"
+    checkpoint_path = PROJECT_ROOT / "artifacts" / f"mf_{dataset_name}_reg{config.reg:g}_batch_size{config.batch_size}_sparse{config.sparse}_lr{config.lr:g}.pt"
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(
