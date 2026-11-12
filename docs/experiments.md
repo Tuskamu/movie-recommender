@@ -82,6 +82,19 @@ regularized model. It sits in the middle of the flat region, away from the overf
 
 Val RMSE 0.8073 → **21.4% better than the μ baseline.**
 
-## 5. Test set
+## 5. Test set (final, evaluated once)
 
-Pending: 
+Checkpoint: `mf_ml-32m_reg0.03_batch_size8192_sparseTrue_lr0.001.pt`
+(`python -m recommender.training.evaluate <checkpoint>`)
+
+| split | rows    | μ baseline RMSE | model RMSE | improvement |
+|-------|---------|-----------------|------------|-------------|
+| val   | 480,908 | 1.0266          | 0.8073     | 21.4%       |
+| test  | 312,952 | 1.0070          | **0.8114** | **19.4%**   |
+
+- Sanity checks: μ restored from the checkpoint buffer (3.532); val RMSE reproduces the
+  training log exactly (0.8073).
+- Test is 0.0041 worse than val (noise ~±0.001): expected from selecting λ on val and from
+  the test period lying further in the future. The gap is small, so no sign of overfitting
+  to the val split.
+- No hyperparameters were changed after looking at the test score.
