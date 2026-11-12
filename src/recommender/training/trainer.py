@@ -13,6 +13,16 @@ import torch.nn.functional as F
 from torch import Tensor
 from torch.utils.data import DataLoader
 
+def compute_rmse(model: MatrixFactorization, loader: DataLoader, device: torch.device) -> float:
+    model.eval()
+    sse, n = 0, 0
+    with torch.inference_mode():
+        for batch in loader:
+            users, movies, ratings = [t.to(device, non_blocking=True) for t in batch]
+            pred = model(users, movies)
+            sse += ((ratings - pred) ** 2).sum().item()
+            n += len(ratings)
+    return (sse / n) ** 0.5
 
 @dataclass
 class TrainConfig:
@@ -64,16 +74,7 @@ class Trainer:
         return total_loss / n_batches, (total_mse / n_batches) ** 0.5
 
     def evaluate(self, loader: DataLoader) -> float:
-        self.model.eval()
-        sse, n = 0, 0
-        with torch.inference_mode():
-            for batch in loader:
-                users, movies, ratings = self._to_device(batch)
-                pred = self.model(users, movies)
-                sse += ((ratings - pred) ** 2).sum().item()
-                n += len(ratings)
-        self.model.train()
-        return (sse / n) ** 0.5
+        return compute_rmse(self.model, loader, self.device)
             
     def fit(self) -> list[dict]:
         best_rmse = self.evaluate(self.val_loader)
