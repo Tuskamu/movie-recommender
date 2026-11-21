@@ -7,6 +7,7 @@ from torch import Tensor
 from recommender.data.user_items import UserItems
 from recommender.models.matrix_factorization import MatrixFactorization
 
+
 def _mask_seen(scores: Tensor, users: np.ndarray, exclude: UserItems) -> None:
     """Set scores of already-seen movies to -inf, in place."""
     counts = [exclude.count(u) for u in users]
@@ -15,7 +16,8 @@ def _mask_seen(scores: Tensor, users: np.ndarray, exclude: UserItems) -> None:
     columns = np.concatenate([exclude.items_of(u) for u in users])
     rows = torch.from_numpy(rows).to(scores.device)
     columns = torch.from_numpy(columns).to(device=scores.device, dtype=torch.int64)
-    scores[rows, columns] = float("-inf") 
+    scores[rows, columns] = float("-inf")
+
 
 @torch.inference_mode()
 def recommend(
@@ -23,14 +25,18 @@ def recommend(
     users: Tensor,
     k: int,
     exclude: UserItems | None,
+    log_popularity: Tensor | None = None,
+    alpha: float = 0.0,
 ) -> Tensor:
     """Top-k movie indices for each user, best first."""
     model.eval()
     # Ranking score: mu and b_u are the same for every movie of a user, so they can't change the order
-    P = model.user_factors(users)  
-    Q = model.movie_factors.weight 
-    b = model.movie_bias.weight.squeeze(-1)  
-    scores = P @ Q.T + b  
+    P = model.user_factors(users)
+    Q = model.movie_factors.weight
+    b = model.movie_bias.weight.squeeze(-1)
+    scores = P @ Q.T + b
+    if log_popularity is not None:
+        scores = scores + alpha * log_popularity
 
     if exclude is not None:
         _mask_seen(scores, users.cpu().numpy(), exclude)
@@ -38,10 +44,11 @@ def recommend(
     _, top_indices = torch.topk(scores, k=k, dim=1)
     return top_indices
 
+
 @torch.inference_mode()
 def recommend_popular(
-    popularity: Tensor,        # (M,) float, model ile aynı cihazda
-    users: Tensor,             # (B,)
+    popularity: Tensor,  # (M,) float, model ile aynı cihazda
+    users: Tensor,  # (B,)
     k: int,
     exclude: UserItems | None,
 ) -> Tensor:
@@ -51,6 +58,7 @@ def recommend_popular(
         _mask_seen(scores, users.cpu().numpy(), exclude)
     _, top_indices = torch.topk(scores, k=k, dim=1)
     return top_indices
+
 
 if __name__ == "__main__":
     import json
@@ -103,6 +111,8 @@ if __name__ == "__main__":
         # no unseen movie left out of the list may be more popular than the least popular pick
         left_out = np.setdiff1d(np.arange(meta["n_movies"]), np.union1d(pop[row], seen.items_of(u)))
         assert counts.min() >= pop_counts[left_out].max(), "a more popular unseen movie was skipped"
-        print(f"user {u}: seen={seen.count(u):4d}  recs={pop[row].tolist()}  counts={counts.tolist()}")
+        print(
+            f"user {u}: seen={seen.count(u):4d}  recs={pop[row].tolist()}  counts={counts.tolist()}"
+        )
 
     print("all checks passed")

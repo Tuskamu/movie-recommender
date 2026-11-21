@@ -98,3 +98,63 @@ Checkpoint: `mf_ml-32m_reg0.03_batch_size8192_sparseTrue_lr0.001.pt`
   the test period lying further in the future. The gap is small, so no sign of overfitting
   to the val split.
 - No hyperparameters were changed after looking at the test score.
+
+## 6. Top-K ranking (ml-32m, K=10)
+
+Setup: for each user, score all 50,977 movies, drop movies already seen
+(val: train; test: train + val), take the top 10. A movie is *relevant* if the user rated it
+>= 4.0 in the evaluated split; only users with at least one relevant movie are evaluated
+(val: 6,428 users, test: 4,310 users). Metrics are averaged per user.
+
+### 6.1 Pure MF loses to popularity
+
+The RMSE-trained model ranks by `p_u·q_i + b_i` (μ and b_u don't change a user's ranking).
+
+| method     | precision@10 | recall@10 | NDCG@10 | median #train ratings of recommended |
+|------------|--------------|-----------|---------|--------------------------------------|
+| MF         | 0.0277       | 0.0160    | 0.0320  | 81                                   |
+| popularity | 0.0654       | 0.0298    | 0.0781  | 56,734                               |
+
+Diagnosis: MF was trained only on movies users *chose to watch*, so it estimates
+"would they like it, given they watch it" but not "would they watch it at all". It ranks
+obscure movies with a few high ratings at the top (median 81 ratings vs. 56,734 for popularity).
+Known result for RMSE-optimized models on top-N tasks (Cremonesi, Koren & Turrin, RecSys 2010).
+
+### 6.2 Blending MF with a popularity prior
+
+`score = p_u·q_i + b_i + α · log(1 + n_i)`, where `n_i` = #train ratings of movie i.
+Motivation: P(watch and like) ≈ P(watch) · P(like | watch); in log space the product becomes a
+sum, with popularity as a rough proxy for P(watch). α is chosen on **val**, then test is
+evaluated once with that α.
+
+Val sweep:
+
+| α          | precision@10 | recall@10 | NDCG@10    | median #ratings |
+|------------|--------------|-----------|------------|-----------------|
+| 0 (MF)     | 0.0344       | 0.0211    | 0.0404     | 95              |
+| 0.05       | 0.0831       | 0.0454    | 0.0971     | 2,338           |
+| 0.1        | 0.1062       | 0.0556    | 0.1247     | 20,980          |
+| **0.2**    | **0.1113**   | **0.0563**| **0.1304** | 34,414          |
+| 0.5        | 0.1012       | 0.0484    | 0.1183     | 50,196          |
+| 1          | 0.0905       | 0.0429    | 0.1064     | 53,953          |
+| 2          | 0.0804       | 0.0369    | 0.0953     | 56,734          |
+| popularity | 0.0622       | 0.0282    | 0.0744     | 59,287          |
+
+- Every α >= 0.05 beats popularity: MF adds real personalization once the "will they watch"
+  signal is supplied.
+- NDCG peaks at α=0.2 and falls toward popularity as α grows.
+
+Test (evaluated once, α=0.2 fixed from val):
+
+| method          | precision@10 | recall@10 | NDCG@10    |
+|-----------------|--------------|-----------|------------|
+| MF              | 0.0277       | 0.0160    | 0.0320     |
+| popularity      | 0.0654       | 0.0298    | 0.0781     |
+| **MF + pop**    | **0.1137**   | **0.0628**| **0.1369** |
+
+**MF + popularity prior: NDCG@10 +75% over popularity, 4.3× over pure MF.**
+
+ml-latest-small has only ~20 evaluable users, so its ranking numbers are noise and not reported.
+
+Future work: train directly for ranking (BPR loss with negative sampling) instead of
+correcting an RMSE model with a prior.
