@@ -50,7 +50,8 @@ if __name__ == "__main__":
     print("predictions  :", predictions)
 
     n_params = sum(p.numel() for p in Model.parameters())
+    expected = (n_users + n_movies) * (dim + 1)
     print(
-        f"parameters   : {n_params}  (expected ({n_users} + {n_movies} * ({dim} + 1)) = {(n_users + n_movies) * (dim + 1)})"
+        f"parameters   : {n_params}  (expected ({n_users} + {n_movies}) * ({dim} + 1) = {expected})"
     )
     print("state_dict   :", list(Model.state_dict()))

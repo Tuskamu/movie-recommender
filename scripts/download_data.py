@@ -48,7 +48,8 @@ def fetch_expected_md5(name: str) -> str | None:
             text = resp.read().decode()
     except urllib.error.URLError:
         return None
-    return next((tok.lower() for tok in text.split() if re.fullmatch(r"[0-9a-fA-F]{32}", tok)), None)
+    hex32 = re.compile(r"[0-9a-fA-F]{32}")
+    return next((tok.lower() for tok in text.split() if hex32.fullmatch(tok)), None)
 
 
 def download(url: str, dest: Path) -> str:

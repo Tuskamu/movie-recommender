@@ -113,7 +113,8 @@ class Trainer:
                 bad_epochs += 1
                 mark = ""
             print(
-                f"epoch {epoch:2d} elapsed_time {elapsed_time:.1f} epoch_loss {epoch_loss:.4f} epoch_rmse {epoch_rmse:.4f} train_rmse {train_rmse:.4f} {mark}"
+                f"epoch {epoch:2d} elapsed_time {elapsed_time:.1f} epoch_loss {epoch_loss:.4f} "
+                f"epoch_rmse {epoch_rmse:.4f} train_rmse {train_rmse:.4f} {mark}"
             )
             if bad_epochs >= self.config.patience:
                 print(f"early stopping: no improvement for {bad_epochs} epochs ")
@@ -172,11 +173,11 @@ if __name__ == "__main__":
     model = MatrixFactorization(
         meta["n_users"], meta["n_movies"], global_mean, sparse=config.sparse
     )
-    checkpoint_path = (
-        PROJECT_ROOT
-        / "artifacts"
-        / f"mf_{dataset_name}_reg{config.reg:g}_batch_size{config.batch_size}_sparse{config.sparse}_lr{config.lr:g}.pt"
+    checkpoint_name = (
+        f"mf_{dataset_name}_reg{config.reg:g}_batch_size{config.batch_size}"
+        f"_sparse{config.sparse}_lr{config.lr:g}.pt"
     )
+    checkpoint_path = PROJECT_ROOT / "artifacts" / checkpoint_name
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(

@@ -30,7 +30,8 @@ def recommend(
 ) -> Tensor:
     """Top-k movie indices for each user, best first."""
     model.eval()
-    # Ranking score: mu and b_u are the same for every movie of a user, so they can't change the order
+    # Ranking score: mu and b_u are the same for every movie of a user,
+    # so they can't change the order
     P = model.user_factors(users)
     Q = model.movie_factors.weight
     b = model.movie_bias.weight.squeeze(-1)
@@ -47,7 +48,7 @@ def recommend(
 
 @torch.inference_mode()
 def recommend_popular(
-    popularity: Tensor,  # (M,) float, model ile aynı cihazda
+    popularity: Tensor,  # (M,) float, on the model's device
     users: Tensor,  # (B,)
     k: int,
     exclude: UserItems | None,
