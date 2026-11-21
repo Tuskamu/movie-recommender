@@ -32,20 +32,22 @@ def compute_hits(
         torch.from_numpy(columns).to(device=device, dtype=torch.int64),
     ] = True
 
-    hits = relevance.gather(1, top_indices)  
+    hits = relevance.gather(1, top_indices)
     n_relevant = torch.tensor(counts, device=device)
     return hits, n_relevant
 
 
 def ranking_metrics(hits: Tensor, n_relevant: Tensor) -> dict[str, Tensor]:
     """Per-user precision, recall and NDCG. Each value is (B,)."""
-    assert (n_relevant > 0).all(), "users with no relevant items must be filtered out before scoring"
+    assert (n_relevant > 0).all(), (
+        "users with no relevant items must be filtered out before scoring"
+    )
 
     k = hits.shape[1]
     n_hits = hits.sum(dim=1)
 
-    precision = n_hits / k 
-    recall = n_hits / n_relevant  
+    precision = n_hits / k
+    recall = n_hits / n_relevant
 
     # rank r is worth 1 / log2(r + 1)
     discounts = 1.0 / torch.log2(torch.arange(2, k + 2, device=hits.device).float())

@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-
-from recommender.models.matrix_factorization import MatrixFactorization
-from recommender.data.dataset import RatingsDataset
-
 from pathlib import Path
 
 import torch
 import torch.nn.functional as F
 from torch import Tensor
 from torch.utils.data import DataLoader
+
+from recommender.data.dataset import RatingsDataset
+from recommender.models.matrix_factorization import MatrixFactorization
+
 
 def compute_rmse(model: MatrixFactorization, loader: DataLoader, device: torch.device) -> float:
     model.eval()
@@ -24,36 +24,43 @@ def compute_rmse(model: MatrixFactorization, loader: DataLoader, device: torch.d
             n += len(ratings)
     return (sse / n) ** 0.5
 
+
 @dataclass
 class TrainConfig:
-    lr: float = 1e-3 # learning rate
-    reg: float = 1e-4 # regularization parameter
+    lr: float = 1e-3  # learning rate
+    reg: float = 1e-4  # regularization parameter
     sparse: bool = False
     epochs: int = 20
-    patience: int = 2 # number of bad epochs we tolerate
+    patience: int = 2  # number of bad epochs we tolerate
     batch_size: int = 1024
     seed: int = 42
 
+
 class Trainer:
     def __init__(
-        self, 
-        model: MatrixFactorization, 
+        self,
+        model: MatrixFactorization,
         train_loader: DataLoader,
         val_loader: DataLoader,
         config: TrainConfig,
         device: torch.device,
-        checkpoint_path: Path) -> None:
+        checkpoint_path: Path,
+    ) -> None:
         self.model = model.to(device)
         self.train_loader = train_loader
         self.val_loader = val_loader
         self.config = config
         self.device = device
         self.checkpoint_path = checkpoint_path
-        self.optimizer = torch.optim.SparseAdam(self.model.parameters(), lr=config.lr) if self.config.sparse else torch.optim.Adam(self.model.parameters(), lr=config.lr)
+        self.optimizer = (
+            torch.optim.SparseAdam(self.model.parameters(), lr=config.lr)
+            if self.config.sparse
+            else torch.optim.Adam(self.model.parameters(), lr=config.lr)
+        )
 
     def _to_device(self, batch: list[Tensor]) -> list[Tensor]:
         return [t.to(self.device, non_blocking=True) for t in batch]
-        
+
     def train_epoch(self) -> tuple[float, float]:
         self.model.train()
         total_loss, total_mse, loss, n_batches = 0.0, 0.0, 0.0, 0
@@ -75,7 +82,7 @@ class Trainer:
 
     def evaluate(self, loader: DataLoader) -> float:
         return compute_rmse(self.model, loader, self.device)
-            
+
     def fit(self) -> list[dict]:
         best_rmse = self.evaluate(self.val_loader)
         print(f"epoch 0 baseline       val_rmse = {best_rmse:.4f}")
@@ -87,8 +94,15 @@ class Trainer:
             epoch_loss, train_rmse = self.train_epoch()
             elapsed_time = time.perf_counter() - start
             epoch_rmse = self.evaluate(self.val_loader)
-            history.append({"epoch": epoch, "epoch_loss": epoch_loss, 
-                            "epoch_rmse": epoch_rmse, "train_rmse": train_rmse, "elapsed_time": elapsed_time})
+            history.append(
+                {
+                    "epoch": epoch,
+                    "epoch_loss": epoch_loss,
+                    "epoch_rmse": epoch_rmse,
+                    "train_rmse": train_rmse,
+                    "elapsed_time": elapsed_time,
+                }
+            )
 
             if epoch_rmse < best_rmse:
                 bad_epochs = 0
@@ -98,16 +112,19 @@ class Trainer:
             else:
                 bad_epochs += 1
                 mark = ""
-            print(f"epoch {epoch:2d} elapsed_time {elapsed_time:.1f} epoch_loss {epoch_loss:.4f} epoch_rmse {epoch_rmse:.4f} train_rmse {train_rmse:.4f} {mark}")
+            print(
+                f"epoch {epoch:2d} elapsed_time {elapsed_time:.1f} epoch_loss {epoch_loss:.4f} epoch_rmse {epoch_rmse:.4f} train_rmse {train_rmse:.4f} {mark}"
+            )
             if bad_epochs >= self.config.patience:
                 print(f"early stopping: no improvement for {bad_epochs} epochs ")
                 break
 
         return history
 
+
 if __name__ == "__main__":
-    import json
     import argparse
+    import json
 
     import numpy as np
     from torch.utils.data import BatchSampler, RandomSampler, SequentialSampler
@@ -125,7 +142,9 @@ if __name__ == "__main__":
 
     dataset_name = args.dataset
     data_dir = PROCESSED_DIR / dataset_name
-    config = TrainConfig(reg=args.reg, epochs=args.epochs, batch_size=args.batch_size, sparse=args.sparse, lr=args.lr)
+    config = TrainConfig(
+        reg=args.reg, epochs=args.epochs, batch_size=args.batch_size, sparse=args.sparse, lr=args.lr
+    )
 
     torch.manual_seed(config.seed)  # seeds both model init and RandomSampler's shuffle
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -150,8 +169,14 @@ if __name__ == "__main__":
         pin_memory=pin,
     )
 
-    model = MatrixFactorization(meta["n_users"], meta["n_movies"], global_mean, sparse=config.sparse)
-    checkpoint_path = PROJECT_ROOT / "artifacts" / f"mf_{dataset_name}_reg{config.reg:g}_batch_size{config.batch_size}_sparse{config.sparse}_lr{config.lr:g}.pt"
+    model = MatrixFactorization(
+        meta["n_users"], meta["n_movies"], global_mean, sparse=config.sparse
+    )
+    checkpoint_path = (
+        PROJECT_ROOT
+        / "artifacts"
+        / f"mf_{dataset_name}_reg{config.reg:g}_batch_size{config.batch_size}_sparse{config.sparse}_lr{config.lr:g}.pt"
+    )
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(

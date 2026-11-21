@@ -1,5 +1,6 @@
 import numpy as np
 
+
 class UserItems:
     """For each user, the items they interacted with."""
 
@@ -11,11 +12,10 @@ class UserItems:
         self.offsets = np.zeros(n_users + 1, dtype=np.int64)
         self.offsets[1:] = np.cumsum(counts)
 
-
     def items_of(self, user: int) -> np.ndarray:
-        return self.items[self.offsets[user]:self.offsets[user + 1]]
+        return self.items[self.offsets[user] : self.offsets[user + 1]]
 
-    def count(self, user: int) -> int:    
+    def count(self, user: int) -> int:
         return int(self.offsets[user + 1] - self.offsets[user])
 
 

@@ -3,7 +3,9 @@ from torch import Tensor, nn
 
 
 class MatrixFactorization(nn.Module):
-    def __init__(self, n_users: int, n_movies: int, global_mean: float, dim: int = 64, sparse: bool = False) -> None:
+    def __init__(
+        self, n_users: int, n_movies: int, global_mean: float, dim: int = 64, sparse: bool = False
+    ) -> None:
         super().__init__()
         self.user_factors = nn.Embedding(n_users, dim, sparse=sparse)
         self.movie_factors = nn.Embedding(n_movies, dim, sparse=sparse)
@@ -32,7 +34,8 @@ class MatrixFactorization(nn.Module):
         b_m = self.movie_bias(movies).squeeze(-1)
         u = self.user_factors(users)
         m = self.movie_factors(movies)
-        return ((u ** 2).sum(dim=1) + (m ** 2).sum(dim=1) + (b_u ** 2) + (b_m ** 2)).mean()
+        return ((u**2).sum(dim=1) + (m**2).sum(dim=1) + (b_u**2) + (b_m**2)).mean()
+
 
 if __name__ == "__main__":
     n_users, n_movies, global_mean, dim = 522, 7867, 3.50, 64
