@@ -45,7 +45,7 @@ if __name__ == "__main__":
 
     from torch.utils.data import BatchSampler, DataLoader, RandomSampler
 
-    from recommender.data.preprocessing import PROCESSED_DIR
+    from recommender.paths import PROCESSED_DIR
 
     dataset_name = sys.argv[1] if len(sys.argv) > 1 else "ml-latest-small"
     ds = RatingsDataset(PROCESSED_DIR / dataset_name, "train")

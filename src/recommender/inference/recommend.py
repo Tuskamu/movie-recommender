@@ -64,11 +64,11 @@ def recommend_popular(
 if __name__ == "__main__":
     import json
 
-    from recommender.data.preprocessing import PROCESSED_DIR, PROJECT_ROOT
-    from recommender.training.evaluate import load_model
+    from recommender.inference.loading import load_model
+    from recommender.paths import ARTIFACTS_DIR, PROCESSED_DIR
 
     data_dir = PROCESSED_DIR / "ml-latest-small"
-    checkpoint = PROJECT_ROOT / "artifacts" / "mf_ml-latest-small_reg0.1.pt"
+    checkpoint = ARTIFACTS_DIR / "mf_ml-latest-small_reg0.1.pt"
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     k = 10
 

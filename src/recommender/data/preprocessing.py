@@ -9,9 +9,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
-RAW_DIR = PROJECT_ROOT / "data" / "raw"
-PROCESSED_DIR = PROJECT_ROOT / "data" / "processed"
+from recommender.paths import PROCESSED_DIR, PROJECT_ROOT, RAW_DIR
 
 RATING_DTYPES = {"userId": "int32", "movieId": "int32", "rating": "float32", "timestamp": "int32"}
 
