@@ -33,14 +33,14 @@ def build_ranking_data(
 
     seen_splits = ["train"] if split == "val" else ["train", "val"]
     # users and movies are concatenated in the same split order, so rows stay aligned
-    seen = UserItems(
+    seen = UserItems.from_pairs(
         np.concatenate([load(s, "users") for s in seen_splits]),
         np.concatenate([load(s, "movies") for s in seen_splits]),
         n_users,
     )
 
     liked = load(split, "ratings") >= RELEVANT_THRESHOLD  # same mask on both arrays
-    relevant = UserItems(load(split, "users")[liked], load(split, "movies")[liked], n_users)
+    relevant = UserItems.from_pairs(load(split, "users")[liked], load(split, "movies")[liked], n_users)
     eval_users = np.flatnonzero(np.diff(relevant.offsets) > 0)
     return seen, relevant, eval_users
 

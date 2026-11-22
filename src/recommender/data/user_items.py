@@ -1,16 +1,37 @@
+from __future__ import annotations
+
+from pathlib import Path
+
 import numpy as np
 
 
 class UserItems:
     """For each user, the items they interacted with."""
 
-    def __init__(self, users: np.ndarray, items: np.ndarray, n_users: int) -> None:
+    def __init__(self, offsets: np.ndarray, items: np.ndarray) -> None:
+        self.offsets = offsets
+        self.items = items 
+
+    @classmethod
+    def from_pairs(cls, users: np.ndarray, items: np.ndarray, n_users: int) -> UserItems:
         order = np.argsort(users, kind="stable")
-        self.items = items[order]
+        items_sorted = items[order]
 
         counts = np.bincount(users, minlength=n_users)
-        self.offsets = np.zeros(n_users + 1, dtype=np.int64)
-        self.offsets[1:] = np.cumsum(counts)
+        offsets = np.zeros(n_users + 1, dtype=np.int64)
+        offsets[1:] = np.cumsum(counts)
+
+        return cls(offsets, items_sorted)
+
+    def save(self, directory: Path, prefix: str) -> None:
+        np.save(directory / f"{prefix}_offsets.npy", self.offsets)
+        np.save(directory / f"{prefix}_items.npy", self.items)
+
+    @classmethod
+    def load(cls, directory: Path, prefix: str) -> UserItems:
+        offsets = np.load(directory / f"{prefix}_offsets.npy", mmap_mode="r")
+        items = np.load(directory / f"{prefix}_items.npy", mmap_mode="r")
+        return cls(offsets, items)
 
     def items_of(self, user: int) -> np.ndarray:
         return self.items[self.offsets[user] : self.offsets[user + 1]]
@@ -25,7 +46,7 @@ if __name__ == "__main__":
     items = np.array([5, 3, 7, 1, 4], dtype=np.int32)
     n_users = 4
 
-    ui = UserItems(users, items, n_users)
+    ui = UserItems.from_pairs(users, items, n_users)
     print("offsets:", ui.offsets)
     print("items  :", ui.items, ui.items.dtype)
     for u in range(n_users):

@@ -74,7 +74,7 @@ if __name__ == "__main__":
 
     meta = json.loads((data_dir / "metadata.json").read_text())
     model = load_model(checkpoint, meta["n_users"], meta["n_movies"], device)
-    seen = UserItems(
+    seen = UserItems.from_pairs(
         np.load(data_dir / "train_users.npy"),
         np.load(data_dir / "train_movies.npy"),
         meta["n_users"],
