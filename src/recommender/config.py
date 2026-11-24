@@ -1,0 +1,20 @@
+"""Runtime settings, read from environment variables or a .env file."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from recommender.paths import ARTIFACTS_DIR
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    artifacts_dir: Path = ARTIFACTS_DIR
+    device: str = "cpu"
+
+    @property
+    def bundle_dir(self) -> Path:
+        return self.artifacts_dir / "serving"

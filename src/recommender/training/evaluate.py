@@ -40,7 +40,9 @@ def build_ranking_data(
     )
 
     liked = load(split, "ratings") >= RELEVANT_THRESHOLD  # same mask on both arrays
-    relevant = UserItems.from_pairs(load(split, "users")[liked], load(split, "movies")[liked], n_users)
+    relevant = UserItems.from_pairs(
+        load(split, "users")[liked], load(split, "movies")[liked], n_users
+    )
     eval_users = np.flatnonzero(np.diff(relevant.offsets) > 0)
     return seen, relevant, eval_users
 
