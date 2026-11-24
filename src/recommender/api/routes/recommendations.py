@@ -14,7 +14,7 @@ router = APIRouter(tags=["recommendations"])
 
 
 @router.get("/recommendations/{user_id}", response_model=RecommendationsResponse)
-async def get_recommendations(
+def get_recommendations(
     user_id: Annotated[int, Path(ge=1, description="MovieLens userId")],
     recommender: Annotated[Recommender, Depends(get_recommender)],
     k: Annotated[int, Query(ge=1, le=MAX_K, description="Number of movies")] = 10,

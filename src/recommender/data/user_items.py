@@ -10,7 +10,7 @@ class UserItems:
 
     def __init__(self, offsets: np.ndarray, items: np.ndarray) -> None:
         self.offsets = offsets
-        self.items = items 
+        self.items = items
 
     @classmethod
     def from_pairs(cls, users: np.ndarray, items: np.ndarray, n_users: int) -> UserItems:

@@ -26,6 +26,7 @@ logger = logging.getLogger("uvicorn.error")
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Runs once at startup: load the bundle a single time, share it across all requests
     settings = Settings()
+    torch.set_num_threads(settings.torch_threads)
     start = time.perf_counter()
     app.state.recommender = Recommender(settings.bundle_dir, torch.device(settings.device))
     card = app.state.recommender.card

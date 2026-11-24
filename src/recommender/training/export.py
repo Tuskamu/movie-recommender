@@ -23,6 +23,7 @@ from recommender.paths import PROCESSED_DIR, PROJECT_ROOT, RAW_DIR, SERVING_DIR
 
 SPLITS = ("train", "val", "test")
 
+
 def export(checkpoint: Path, dataset: str, alpha: float, out_dir: Path) -> dict:
     data_dir = PROCESSED_DIR / dataset
     meta = json.loads((data_dir / "metadata.json").read_text())
@@ -43,11 +44,11 @@ def export(checkpoint: Path, dataset: str, alpha: float, out_dir: Path) -> dict:
     seen = UserItems.from_pairs(
         np.concatenate([np.load(data_dir / f"{s}_users.npy") for s in SPLITS]),
         np.concatenate([np.load(data_dir / f"{s}_movies.npy") for s in SPLITS]),
-        n_users
+        n_users,
     )
     seen.save(out_dir, "seen")
 
-    # 4. Titles aligned with model indices: 
+    # 4. Titles aligned with model indices:
     movie_ids = np.load(data_dir / "movie_ids.npy")
     movies = pd.read_csv(RAW_DIR / dataset / "movies.csv", index_col="movieId")
     titles = movies.loc[movie_ids, "title"].tolist()
@@ -74,6 +75,7 @@ def export(checkpoint: Path, dataset: str, alpha: float, out_dir: Path) -> dict:
     assert state["user_factors.weight"].shape[0] == n_users
     assert state["movie_factors.weight"].shape[0] == n_movies
     return card
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Export the serving bundle for the API.")

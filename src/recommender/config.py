@@ -14,6 +14,7 @@ class Settings(BaseSettings):
 
     artifacts_dir: Path = ARTIFACTS_DIR
     device: str = "cpu"
+    torch_threads: int = 1
 
     @property
     def bundle_dir(self) -> Path:
