@@ -82,7 +82,7 @@ if __name__ == "__main__":
     assert close(m["ndcg"][2], 1.0) and close(m["recall"][2], 0.2)
 
     # --- compute_hits on a toy index ---
-    relevant = UserItems(
+    relevant = UserItems.from_pairs(
         users=np.array([0, 0, 0, 1]),
         items=np.array([7, 99, 300, 5]),
         n_users=2,

@@ -11,25 +11,15 @@ from torch import Tensor
 from torch.utils.data import BatchSampler, DataLoader, SequentialSampler
 
 from recommender.data.dataset import RatingsDataset
-from recommender.data.preprocessing import PROCESSED_DIR
 from recommender.data.user_items import UserItems
+from recommender.inference.loading import load_model
 from recommender.inference.recommend import recommend, recommend_popular
-from recommender.models.matrix_factorization import MatrixFactorization
+from recommender.paths import PROCESSED_DIR
 from recommender.training import metrics
 from recommender.training.trainer import compute_rmse
 
 EVAL_BATCH_SIZE = 8192
 RELEVANT_THRESHOLD = 4.0
-
-
-def load_model(
-    checkpoint: Path, n_users: int, n_movies: int, device: torch.device
-) -> MatrixFactorization:
-    # global_mean is a placeholder: the real μ is a buffer restored by load_state_dict
-    model = MatrixFactorization(n_users, n_movies, global_mean=0.0)
-    state = torch.load(checkpoint, map_location=device, weights_only=True)
-    model.load_state_dict(state)
-    return model.to(device)
 
 
 def build_ranking_data(
@@ -43,14 +33,16 @@ def build_ranking_data(
 
     seen_splits = ["train"] if split == "val" else ["train", "val"]
     # users and movies are concatenated in the same split order, so rows stay aligned
-    seen = UserItems(
+    seen = UserItems.from_pairs(
         np.concatenate([load(s, "users") for s in seen_splits]),
         np.concatenate([load(s, "movies") for s in seen_splits]),
         n_users,
     )
 
     liked = load(split, "ratings") >= RELEVANT_THRESHOLD  # same mask on both arrays
-    relevant = UserItems(load(split, "users")[liked], load(split, "movies")[liked], n_users)
+    relevant = UserItems.from_pairs(
+        load(split, "users")[liked], load(split, "movies")[liked], n_users
+    )
     eval_users = np.flatnonzero(np.diff(relevant.offsets) > 0)
     return seen, relevant, eval_users
 

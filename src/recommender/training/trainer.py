@@ -130,7 +130,7 @@ if __name__ == "__main__":
     import numpy as np
     from torch.utils.data import BatchSampler, RandomSampler, SequentialSampler
 
-    from recommender.data.preprocessing import PROCESSED_DIR, PROJECT_ROOT
+    from recommender.paths import ARTIFACTS_DIR, PROCESSED_DIR, PROJECT_ROOT
 
     parser = argparse.ArgumentParser(description="Train matrix factorization on MovieLens.")
     parser.add_argument("dataset", nargs="?", default="ml-latest-small")
@@ -177,7 +177,7 @@ if __name__ == "__main__":
         f"mf_{dataset_name}_reg{config.reg:g}_batch_size{config.batch_size}"
         f"_sparse{config.sparse}_lr{config.lr:g}.pt"
     )
-    checkpoint_path = PROJECT_ROOT / "artifacts" / checkpoint_name
+    checkpoint_path = ARTIFACTS_DIR / checkpoint_name
     checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
 
     print(

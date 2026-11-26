@@ -11,6 +11,7 @@ Real-time movie recommendation API built on the MovieLens dataset.
 | RMSE                        | 1.0070 (predict μ) | **0.8114** (−19.4%)         |
 | NDCG@10                     | 0.0781 (popularity)| **0.1369** (+75%)           |
 | Training time per epoch     | 191 s (dense Adam) | **19.8 s** (9.6× faster)    |
+| API throughput (CPU, 32 concurrent) | 539 req/s (`async def`, 1 worker) | **1,290 req/s** (`def`, 4 workers) |
 
 Key findings (details and all runs in [`docs/experiments.md`](docs/experiments.md)):
 
@@ -27,11 +28,17 @@ Key findings (details and all runs in [`docs/experiments.md`](docs/experiments.m
   Adding a popularity prior, `score = p_u·q_i + b_i + α·log(1 + n_i)` with α tuned on val,
   beats both.
 - **Hyperparameters chosen on val only;** the test set was evaluated once.
+- **Measure the load generator, too.** The first load test topped out at ~280 req/s for every
+  server configuration: the single-process client was the bottleneck. With a multi-process
+  client, `async def` with PyTorch inside blocked the event loop (`/health` p50 53 ms under
+  load), a sync `def` endpoint fixed it (19 ms), and uvicorn workers gave real parallelism
+  past the GIL (4.4 ms, 1,290 req/s). PyTorch is pinned to 1 intra-op thread per request
+  to avoid oversubscribing the cores.
 
 ## Roadmap
 
 - [x] **Phase 1 — Model layer:** memory-efficient data pipeline and Matrix Factorization in PyTorch
-- [ ] **Phase 2 — API layer:** async FastAPI endpoints for serving recommendations
+- [x] **Phase 2 — API layer:** FastAPI service with cold-start fallback, load-tested
 - [ ] **Phase 3 — Caching:** Redis cache for popular queries with graceful cache-miss fallback
 - [ ] **Phase 4 — Containerization:** one-command startup via `docker compose`
 
@@ -39,17 +46,17 @@ Key findings (details and all runs in [`docs/experiments.md`](docs/experiments.m
 
 ```
 ├── data/             # raw & processed MovieLens data (not tracked)
-├── artifacts/        # trained checkpoints (not tracked)
+├── artifacts/        # trained checkpoints and the serving bundle (not tracked)
 ├── docs/             # experiment log
-├── scripts/          # dataset download
+├── scripts/          # dataset download, API load test
 ├── src/recommender/
 │   ├── data/         # preprocessing, memory-mapped Dataset, user→items index
 │   ├── models/       # Matrix Factorization module
 │   ├── training/     # trainer, RMSE & ranking evaluation, metrics
-│   ├── inference/    # top-K recommendation (MF, popularity, blend)
-│   ├── api/          # FastAPI app & routes (Phase 2)
+│   ├── inference/    # top-K recommendation, model loading, Recommender service
+│   ├── api/          # FastAPI app, routes, schemas, dependencies
 │   └── cache/        # Redis client (Phase 3)
-└── tests/
+└── tests/            # pytest: API (fake recommender), metrics, UserItems
 ```
 
 ## Setup
@@ -72,6 +79,28 @@ python -m recommender.training.trainer ml-32m --reg 0.03 --epochs 50 --batch_siz
 
 # 3. Evaluate: RMSE on val/test, alpha sweep on val, top-10 ranking on test
 python -m recommender.training.evaluate artifacts/mf_ml-32m_reg0.03_batch_size8192_sparseTrue_lr0.001.pt
+
+# 4. Export the serving bundle (model + ID maps + seen items + titles) to artifacts/serving
+python -m recommender.training.export artifacts/mf_ml-32m_reg0.03_batch_size8192_sparseTrue_lr0.001.pt --alpha 0.2
+```
+
+### Serving
+
+```bash
+uvicorn recommender.api.main:app --workers 4
+```
+
+| endpoint                           | description                                                  |
+|------------------------------------|--------------------------------------------------------------|
+| `GET /health`                      | model name and size                                          |
+| `GET /recommendations/{user_id}?k=10` | top-k unseen movies; unknown users get popular movies (`source: "popularity"`) |
+
+Interactive docs at http://127.0.0.1:8000/docs. Settings come from environment variables
+or `.env`: `ARTIFACTS_DIR`, `DEVICE`, `TORCH_THREADS`.
+
+```bash
+pytest                          # unit + API tests (no model bundle needed)
+python scripts/bench_api.py     # load test against a running server
 ```
 
 ## Data
