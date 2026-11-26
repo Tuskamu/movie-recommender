@@ -158,3 +158,36 @@ ml-latest-small has only ~20 evaluable users, so its ranking numbers are noise a
 
 Future work: train directly for ranking (BPR loss with negative sampling) instead of
 correcting an RMSE model with a prior.
+
+## 7. Serving: async blocking, threads and workers (CPU, 16 logical cores)
+
+Load test: `scripts/bench_api.py`, 32 concurrent `/recommendations` requests (k=10, random
+users) for 10 s, with `/health` probed every 50 ms from a separate process. Idle `/health` is
+~2.5 ms in every run.
+
+**First attempt was measuring the client, not the server.** The original script generated load
+and probed `/health` from a single Python process and event loop. Every server configuration
+landed at ~240-290 req/s, including 4 workers. With the server fixed, moving the load to 4
+client processes more than doubled throughput (297 -> 665 req/s) and the "loaded" `/health`
+latency of ~100 ms turned out to be the client's own event loop. Early conclusions drawn from
+it ("`def` is slower than `async def`") were wrong.
+
+With the corrected multi-process client (`torch.set_num_threads(1)` in all rows):
+
+| endpoint    | uvicorn workers | `/health` p50 under load | rec p99 | throughput  |
+|-------------|-----------------|--------------------------|---------|-------------|
+| `async def` | 1               | 52.7 ms                  | 92 ms   | 539 req/s   |
+| `def`       | 1               | 18.8 ms                  | 86 ms   | 665 req/s   |
+| `def`       | 4               | **4.4 ms**               | 78 ms   | **1,290 req/s** |
+
+- `async def` runs the ~1 ms of PyTorch scoring on the event loop, so `/health` queues behind
+  it. A sync `def` endpoint runs in the threadpool and keeps the loop responsive.
+- Threads do not give parallel Python (GIL), so a single worker stays close to one core.
+  `--workers` gives each process its own interpreter and GIL. The client shares the same
+  machine, so 1,290 req/s is a lower bound.
+- PyTorch defaulted to 10 intra-op threads per call; with 40 threadpool threads that
+  oversubscribes 16 cores. For a ~1 ms matmul one thread per request is enough
+  (`TORCH_THREADS`, default 1).
+- Sanity check (Little's law): 665 req/s x 44.5 ms ≈ 30 in flight, against 32 sent.
+
+Decision: sync `def` endpoint, `torch_threads=1`, scale with uvicorn workers.
