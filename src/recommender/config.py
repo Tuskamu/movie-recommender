@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     device: str = "cpu"
     torch_threads: int = 1
 
+    # Empty REDIS_URL disables the cache
+    redis_url: str = "redis://localhost:6379/0"
+    redis_timeout_seconds: float = 0.05
+    cache_ttl_seconds: int = 3600
+
     @property
     def bundle_dir(self) -> Path:
         return self.artifacts_dir / "serving"

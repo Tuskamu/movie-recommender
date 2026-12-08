@@ -12,19 +12,19 @@ from recommender.inference.service import Recommendations, RecommendedMovie
 
 logger = logging.getLogger(__name__)
 
+
 class RecommendationCache:
-    def __init__(self, client: redis.Redis, namespace: str, ttl_seconds: int) -> None: 
+    def __init__(self, client: redis.Redis, namespace: str, ttl_seconds: int) -> None:
         self.client = client
         self.namespace = namespace
         self.ttl_seconds = ttl_seconds
 
     def _key(self, subject: str, k: int) -> str:
-        return f"rec:{self.namespace}:{subject}:{k}" 
-
+        return f"rec:{self.namespace}:{subject}:{k}"
 
     def get(self, subject: str, k: int) -> Recommendations | None:
         try:
-            raw = self.client.get(self._key(subject, k)) 
+            raw = self.client.get(self._key(subject, k))
         except redis.RedisError as e:
             logger.warning("redis get failed: %s", e)
             return None
@@ -40,6 +40,7 @@ class RecommendationCache:
             self.client.set(self._key(subject, k), payload, ex=self.ttl_seconds)
         except redis.RedisError as e:
             logger.warning("redis set failed: %s", e)
+
 
 if __name__ == "__main__":
     import time
