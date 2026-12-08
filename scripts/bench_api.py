@@ -6,22 +6,35 @@ process, so the client's event loop is not the bottleneck and does not delay the
 Start the server first (without --reload):
     uvicorn recommender.api.main:app
 Then, in a second terminal:
-    python scripts/bench_api.py
+    python scripts/bench_api.py              # users drawn uniformly
+    python scripts/bench_api.py --zipf 1.0   # skewed traffic: a few users send most requests
+
+With Redis reachable at --redis-url, the cache hit rate is read from Redis's own counters.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import random
 import statistics
 import time
 from concurrent.futures import ProcessPoolExecutor
 
 import httpx
+import numpy as np
+import redis
 
 MAX_USER_ID = 200_948
 STARTUP_GRACE = 3.0
+SAMPLE_SIZE = 1_000_000
+
+
+def sample_users(zipf_s: float) -> np.ndarray:
+    """User IDs to request, in order. P(rank r) ~ 1 / r^s; s=0 is uniform."""
+    rng = np.random.default_rng()
+    ranks = np.arange(1, MAX_USER_ID + 1)
+    weights = ranks.astype(np.float64) ** -zipf_s
+    return rng.choice(ranks, size=SAMPLE_SIZE, p=weights / weights.sum())
 
 
 async def _wait_until(deadline: float) -> None:
@@ -29,13 +42,16 @@ async def _wait_until(deadline: float) -> None:
 
 
 async def _flood(
-    url: str, concurrency: int, k: int, start_at: float, stop_at: float
-) -> list[float]:
+    url: str, concurrency: int, k: int, zipf_s: float, start_at: float, stop_at: float
+) -> tuple[list[float], set[int]]:
     out: list[float] = []
+    users = iter(sample_users(zipf_s).tolist())
+    requested: set[int] = set()
 
     async def worker(client: httpx.AsyncClient) -> None:
         while time.time() < stop_at:
-            user_id = random.randint(1, MAX_USER_ID)
+            user_id = next(users)
+            requested.add(user_id)
             start = time.perf_counter()
             response = await client.get(f"/recommendations/{user_id}", params={"k": k})
             response.raise_for_status()
@@ -46,7 +62,7 @@ async def _flood(
         await client.get("/health")
         await _wait_until(start_at)
         await asyncio.gather(*(worker(client) for _ in range(concurrency)))
-    return out
+    return out, requested
 
 
 async def _probe(url: str, interval: float, start_at: float, stop_at: float) -> list[float]:
@@ -63,8 +79,10 @@ async def _probe(url: str, interval: float, start_at: float, stop_at: float) -> 
     return out
 
 
-def run_flood(url: str, concurrency: int, k: int, start_at: float, stop_at: float) -> list[float]:
-    return asyncio.run(_flood(url, concurrency, k, start_at, stop_at))
+def run_flood(
+    url: str, concurrency: int, k: int, zipf_s: float, start_at: float, stop_at: float
+) -> tuple[list[float], set[int]]:
+    return asyncio.run(_flood(url, concurrency, k, zipf_s, start_at, stop_at))
 
 
 def run_probe(url: str, interval: float, start_at: float, stop_at: float) -> list[float]:
@@ -83,6 +101,14 @@ def summarize(name: str, latencies: list[float], duration: float | None = None) 
     print(line)
 
 
+def redis_hits_misses(url: str) -> tuple[int, int] | None:
+    try:
+        stats = redis.Redis.from_url(url, socket_timeout=1).info("stats")
+    except redis.RedisError:
+        return None
+    return stats["keyspace_hits"], stats["keyspace_misses"]
+
+
 def main(args: argparse.Namespace) -> None:
     assert args.concurrency % args.processes == 0, "concurrency must divide by processes"
     per_process = args.concurrency // args.processes
@@ -90,21 +116,32 @@ def main(args: argparse.Namespace) -> None:
     now = time.time()
     idle = run_probe(args.url, args.interval, now, now + 3)
 
+    before = redis_hits_misses(args.redis_url)
     start_at = time.time() + STARTUP_GRACE
     stop_at = start_at + args.duration
     with ProcessPoolExecutor(max_workers=args.processes + 1) as pool:
         floods = [
-            pool.submit(run_flood, args.url, per_process, args.k, start_at, stop_at)
+            pool.submit(run_flood, args.url, per_process, args.k, args.zipf, start_at, stop_at)
             for _ in range(args.processes)
         ]
         probe = pool.submit(run_probe, args.url, args.interval, start_at, stop_at)
-        recs = [x for f in floods for x in f.result()]
+        results = [f.result() for f in floods]
         loaded = probe.result()
+    after = redis_hits_misses(args.redis_url)
+    recs = [x for latencies, _ in results for x in latencies]
+    unique_users = len(set().union(*(users for _, users in results)))
 
     print(
         f"concurrency={args.concurrency}  client_processes={args.processes}  "
-        f"k={args.k}  duration={args.duration}s"
+        f"k={args.k}  zipf={args.zipf:g}  duration={args.duration}s"
     )
+    print(f"unique users       {unique_users:,} of {len(recs):,} requests")
+    if before is not None and after is not None:
+        hits, misses = after[0] - before[0], after[1] - before[1]
+        rate = hits / (hits + misses) if hits + misses else 0.0
+        print(f"redis hit rate     {rate:.1%}  ({hits:,} hits, {misses:,} misses)")
+    else:
+        print("redis hit rate     n/a (redis unreachable)")
     summarize("health (idle)", idle)
     summarize("health (loaded)", loaded)
     summarize("recommendations", recs, args.duration)
@@ -118,4 +155,6 @@ if __name__ == "__main__":
     parser.add_argument("--duration", type=float, default=10.0)
     parser.add_argument("--k", type=int, default=10)
     parser.add_argument("--interval", type=float, default=0.05)
+    parser.add_argument("--zipf", type=float, default=0.0, help="0 = uniform users")
+    parser.add_argument("--redis-url", default="redis://localhost:6379/0")
     main(parser.parse_args())

@@ -34,12 +34,18 @@ Key findings (details and all runs in [`docs/experiments.md`](docs/experiments.m
   load), a sync `def` endpoint fixed it (19 ms), and uvicorn workers gave real parallelism
   past the GIL (4.4 ms, 1,290 req/s). PyTorch is pinned to 1 intra-op thread per request
   to avoid oversubscribing the cores.
+- **A cache must not be a single point of failure.** With Redis frozen, every request paid two
+  timeouts and throughput fell from 1,025 to 230 req/s, worse than no cache at all. A circuit
+  breaker (skip Redis for 5 s after a failure) brought it back to 1,186 req/s.
+- **Measure whether the cache pays off.** Under Zipf traffic the warm cache hits 70%, yet
+  throughput only matches the no-cache server: a Redis round trip costs about as much as the
+  1 ms model call. It still frees CPU (`/health` p50 3.6 ms vs 13.6 ms under load).
 
 ## Roadmap
 
 - [x] **Phase 1 — Model layer:** memory-efficient data pipeline and Matrix Factorization in PyTorch
 - [x] **Phase 2 — API layer:** FastAPI service with cold-start fallback, load-tested
-- [ ] **Phase 3 — Caching:** Redis cache for popular queries with graceful cache-miss fallback
+- [x] **Phase 3 — Caching:** Redis cache-aside with circuit breaker and model-only fallback
 - [ ] **Phase 4 — Containerization:** one-command startup via `docker compose`
 
 ## Project Structure
@@ -55,7 +61,7 @@ Key findings (details and all runs in [`docs/experiments.md`](docs/experiments.m
 │   ├── training/     # trainer, RMSE & ranking evaluation, metrics
 │   ├── inference/    # top-K recommendation, model loading, Recommender service
 │   ├── api/          # FastAPI app, routes, schemas, dependencies
-│   └── cache/        # Redis client (Phase 3)
+│   └── cache/        # Redis cache-aside, fail-fast client, circuit breaker
 └── tests/            # pytest: API (fake recommender), metrics, UserItems
 ```
 
@@ -96,11 +102,20 @@ uvicorn recommender.api.main:app --workers 4
 | `GET /recommendations/{user_id}?k=10` | top-k unseen movies; unknown users get popular movies (`source: "popularity"`) |
 
 Interactive docs at http://127.0.0.1:8000/docs. Settings come from environment variables
-or `.env`: `ARTIFACTS_DIR`, `DEVICE`, `TORCH_THREADS`.
+or `.env`: `ARTIFACTS_DIR`, `DEVICE`, `TORCH_THREADS`, `CACHE_ENABLED`, `REDIS_URL`,
+`REDIS_TIMEOUT_SECONDS`, `CACHE_TTL_SECONDS`, `CACHE_COOLDOWN_SECONDS`.
+
+Redis for local development:
+
+```bash
+docker run -d --name redis -p 6379:6379 redis:7
+```
+
+The API starts and serves without Redis; recommendations then come straight from the model.
 
 ```bash
 pytest                          # unit + API tests (no model bundle needed)
-python scripts/bench_api.py     # load test against a running server
+python scripts/bench_api.py --zipf 1.0   # load test with skewed traffic, prints hit rate
 ```
 
 ## Data

@@ -6,14 +6,14 @@ from fastapi import APIRouter, Depends
 
 from recommender.api.deps import get_recommender
 from recommender.api.schemas import HealthResponse
-from recommender.inference.service import Recommender
+from recommender.cache.cached_recommender import CachedRecommender
 
 router = APIRouter(tags=["health"])
 
 
 @router.get("/health", response_model=HealthResponse)
 async def health(
-    recommender: Annotated[Recommender, Depends(get_recommender)],
+    recommender: Annotated[CachedRecommender, Depends(get_recommender)],
 ) -> HealthResponse:
     card = recommender.card
     return HealthResponse(

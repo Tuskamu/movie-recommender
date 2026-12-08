@@ -191,3 +191,50 @@ With the corrected multi-process client (`torch.set_num_threads(1)` in all rows)
 - Sanity check (Little's law): 665 req/s x 44.5 ms ≈ 30 in flight, against 32 sent.
 
 Decision: sync `def` endpoint, `torch_threads=1`, scale with uvicorn workers.
+
+## 8. Redis cache: fault tolerance and hit rate (CPU, 4 workers, 32 concurrent)
+
+Cache-aside in front of the model: key `rec:{model}:user:{id}:{k}`, all unknown users share
+`rec:{model}:popular:{k}`, TTL 1 h. The model name in the key means a new model never serves
+the previous model's lists.
+
+**Fault tolerance.** `docker pause redis` freezes Redis: connections stay open but nothing
+answers, the worst case for a client.
+
+| Redis           | client                          | rec p50 | throughput  |
+|-----------------|---------------------------------|---------|-------------|
+| down (stopped)  | redis-py defaults (10 retries)  | -       | 13 s for one get + set |
+| paused          | 50 ms timeout, no retries       | 138 ms  | 230 req/s   |
+| paused          | + circuit breaker (5 s cooldown)| 23 ms   | 1,186 req/s |
+| healthy         | -                               | 29 ms   | 1,025 req/s |
+
+- Catching the exception is not enough. Without a breaker every request pays two timeouts,
+  so a frozen cache made the API 5x slower than having no cache at all
+  (Little's law: 32 / 0.138 s ≈ 232 req/s, as measured).
+- With the breaker a failed call skips Redis for 5 s and requests go straight to the model.
+  Throughput returns to the no-cache level, and the log gets one line per cooldown instead of
+  one per request.
+
+**Does the cache help?** Users drawn uniformly or from a Zipf distribution
+(P(rank r) ∝ 1/r), hit rate from Redis's `keyspace_hits` / `keyspace_misses`:
+
+| traffic            | cache             | hit rate | rec p50 | throughput  | `/health` p50 |
+|--------------------|-------------------|----------|---------|-------------|---------------|
+| uniform            | on, empty         | 17.4%    | 28.6 ms | 1,094 req/s | 5.3 ms        |
+| Zipf s=1           | on, empty         | 61.2%    | 21.6 ms | 1,187 req/s | 3.8 ms        |
+| Zipf s=1           | on, warm          | 70.1%    | 18.8 ms | 1,399 req/s | 3.6 ms        |
+| Zipf s=1           | off               | -        | 14.7 ms | 1,416 req/s | 13.6 ms       |
+
+- Uniform traffic still hits 17%: ~15% of requested IDs are unknown users, and they all share
+  the one popularity key.
+- **At 70% hits the cache only breaks even on throughput.** With cost per request
+  `t_get + (1 - h)(t_model + t_set)` against `t_model`, the break-even hit rate is
+  `(t_get + t_set) / (t_model + t_set)`. A Redis round trip plus JSON in Python costs about
+  as much as the ~1 ms model call, which puts break-even near 2/3, where we measured.
+- What the cache does buy at this model size is CPU: a hit waits on a socket instead of
+  scoring 51k movies, so `/health` under load stays at 3.6 ms instead of 13.6 ms.
+- The win grows with model cost: for a 50 ms model, the same 70% hit rate would remove about
+  70% of the compute.
+
+Decision: keep the cache on (safe behind the breaker, saves CPU), and say plainly that for a
+1 ms matrix-factorization model it is not a throughput optimization.
