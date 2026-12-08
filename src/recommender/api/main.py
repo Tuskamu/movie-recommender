@@ -45,7 +45,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     client = None
     cache = None
-    if settings.redis_url:
+    if settings.cache_enabled:
         client = make_client(settings.redis_url, settings.redis_timeout_seconds)
         # The model name namespaces the keys: a new model never serves the old model's lists
         cache = RecommendationCache(
@@ -61,7 +61,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             # Start anyway: the cache is optional, requests fall back to the model
             logger.warning("redis unavailable at startup (%s); serving without cache", e)
     else:
-        logger.info("cache disabled (empty REDIS_URL)")
+        logger.info("cache disabled (CACHE_ENABLED=false)")
 
     app.state.recommender = CachedRecommender(recommender, cache)
     yield

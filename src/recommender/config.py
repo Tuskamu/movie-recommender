@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     device: str = "cpu"
     torch_threads: int = 1
 
-    # Empty REDIS_URL disables the cache
+    cache_enabled: bool = True
     redis_url: str = "redis://localhost:6379/0"
     redis_timeout_seconds: float = 0.05
     cache_ttl_seconds: int = 3600
