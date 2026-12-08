@@ -18,6 +18,7 @@ from fastapi import FastAPI
 
 from recommender.api.routes import health, recommendations
 from recommender.cache.cached_recommender import CachedRecommender
+from recommender.cache.circuit_breaker import CircuitBreaker
 from recommender.cache.client import make_client
 from recommender.cache.recommendation_cache import RecommendationCache
 from recommender.config import Settings
@@ -47,7 +48,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.redis_url:
         client = make_client(settings.redis_url, settings.redis_timeout_seconds)
         # The model name namespaces the keys: a new model never serves the old model's lists
-        cache = RecommendationCache(client, card["source_checkpoint"], settings.cache_ttl_seconds)
+        cache = RecommendationCache(
+            client,
+            card["source_checkpoint"],
+            settings.cache_ttl_seconds,
+            CircuitBreaker(settings.cache_cooldown_seconds),
+        )
         try:
             client.ping()
             logger.info("redis cache at %s", settings.redis_url)
