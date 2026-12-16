@@ -1,0 +1,22 @@
+# Keep the build context small: only pyproject.toml, README.md and src/ are used.
+.git
+.venv
+venv
+data
+artifacts
+notebooks
+tests
+docs
+scripts
+configs
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.ruff_cache
+*.egg-info
+build
+dist
+.env
+.env.*
+.vscode
+.idea
