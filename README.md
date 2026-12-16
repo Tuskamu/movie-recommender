@@ -1,5 +1,7 @@
 # Movie Recommender System
 
+[![CI](https://github.com/Tuskamu/movie-recommender/actions/workflows/ci.yml/badge.svg)](https://github.com/Tuskamu/movie-recommender/actions/workflows/ci.yml)
+
 Real-time movie recommendation API built on the MovieLens dataset.
 
 **Stack:** PyTorch (Matrix Factorization) · FastAPI · Redis · Docker
@@ -40,13 +42,28 @@ Key findings (details and all runs in [`docs/experiments.md`](docs/experiments.m
 - **Measure whether the cache pays off.** Under Zipf traffic the warm cache hits 70%, yet
   throughput only matches the no-cache server: a Redis round trip costs about as much as the
   1 ms model call. It still frees CPU (`/health` p50 3.6 ms vs 13.6 ms under load).
+- **CPU-only image.** The API image installs the CPU build of PyTorch (931 MB layer vs 4 GB
+  for the CUDA build); the code itself is under 1 MB. The model bundle is mounted at runtime,
+  so a new model needs no rebuild and no MovieLens-derived data ends up in the image.
 
 ## Roadmap
 
 - [x] **Phase 1 — Model layer:** memory-efficient data pipeline and Matrix Factorization in PyTorch
 - [x] **Phase 2 — API layer:** FastAPI service with cold-start fallback, load-tested
 - [x] **Phase 3 — Caching:** Redis cache-aside with circuit breaker and model-only fallback
-- [ ] **Phase 4 — Containerization:** one-command startup via `docker compose`
+- [x] **Phase 4 — Containerization:** `docker compose` (API + Redis), healthchecks, CI
+
+## Quickstart (Docker)
+
+Needs Docker and the serving bundle in `artifacts/serving` (see [Usage](#usage), steps 1–4).
+
+```bash
+docker compose up --build
+```
+
+Then open http://127.0.0.1:8000/docs. Redis runs as a bounded LRU cache (256 MB, no
+persistence) that only the API can reach; stopping it (`docker compose stop redis`) leaves the
+API serving from the model.
 
 ## Project Structure
 
@@ -62,7 +79,10 @@ Key findings (details and all runs in [`docs/experiments.md`](docs/experiments.m
 │   ├── inference/    # top-K recommendation, model loading, Recommender service
 │   ├── api/          # FastAPI app, routes, schemas, dependencies
 │   └── cache/        # Redis cache-aside, fail-fast client, circuit breaker
-└── tests/            # pytest: API (fake recommender), metrics, UserItems
+├── tests/            # pytest: API (fake recommender), cache (fake Redis), metrics, UserItems
+├── Dockerfile        # API image: CPU-only PyTorch, non-root, bundle mounted at runtime
+├── compose.yaml      # API + Redis
+└── .github/workflows # CI: ruff, pytest, docker build
 ```
 
 ## Setup
@@ -117,6 +137,12 @@ The API starts and serves without Redis; recommendations then come straight from
 pytest                          # unit + API tests (no model bundle needed)
 python scripts/bench_api.py --zipf 1.0   # load test with skewed traffic, prints hit rate
 ```
+
+## Future work
+
+- Train for ranking directly (BPR loss with negative sampling) instead of correcting an
+  RMSE model with a popularity prior.
+- Export the model to ONNX and drop PyTorch from the serving image (most of its size).
 
 ## Data
 
